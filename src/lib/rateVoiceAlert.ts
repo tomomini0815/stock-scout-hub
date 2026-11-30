@@ -900,8 +900,8 @@ export const detectSupportResistanceHits = (
           const levelText = formatSpokenPrice(index.name, level.price);
           const currText = formatSpokenPrice(index.name, currentPrice);
           const raw = crossed
-            ? `サポレジ突破。${spokenName}が${periodLabel}${level.label}、${levelText}を上抜け突破しました。現在${currText}です。`
-            : `サポレジ上抜け。${spokenName}が${periodLabel}${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
+            ? `サポレジ突破。${spokenName}が${periodLabel}${level.label}、${levelText}をうわぬけ突破しました。現在${currText}です。`
+            : `サポレジうわぬけ。${spokenName}が${periodLabel}${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
 
           events.push({
             id: `sr-${breakKey}-${nowMs}`,
@@ -948,8 +948,8 @@ export const detectSupportResistanceHits = (
           const levelText = formatSpokenPrice(index.name, level.price);
           const currText = formatSpokenPrice(index.name, currentPrice);
           const raw = crossed
-            ? `サポレジ割れ。${spokenName}が${periodLabel}${level.label}、${levelText}を下抜け割り込みました。現在${currText}です。`
-            : `サポレジ下抜け。${spokenName}が${periodLabel}${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
+            ? `サポレジ割れ。${spokenName}が${periodLabel}${level.label}、${levelText}をしたぬけ割り込みました。現在${currText}です。`
+            : `サポレジしたぬけ。${spokenName}が${periodLabel}${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
 
           events.push({
             id: `sr-${breakKey}-${nowMs}`,
@@ -1036,8 +1036,8 @@ export const detectUsdJpySupportResistanceHits = (
         const levelText = formatSpokenPrice("USD/JPY", level.price);
         const currText = formatSpokenPrice("USD/JPY", currentPrice);
         const raw = crossed
-          ? `サポレジ突破。ドル円が${level.label}、${levelText}を上抜け突破しました。現在${currText}です。`
-          : `サポレジ上抜け。ドル円が${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
+          ? `サポレジ突破。ドル円が${level.label}、${levelText}をうわぬけ突破しました。現在${currText}です。`
+          : `サポレジうわぬけ。ドル円が${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
 
         events.push({
           id: `sr-${breakKey}-${nowMs}`,
@@ -1083,8 +1083,8 @@ export const detectUsdJpySupportResistanceHits = (
         const levelText = formatSpokenPrice("USD/JPY", level.price);
         const currText = formatSpokenPrice("USD/JPY", currentPrice);
         const raw = crossed
-          ? `サポレジ割れ。ドル円が${level.label}、${levelText}を下抜け割り込みました。現在${currText}です。`
-          : `サポレジ下抜け。ドル円が${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
+          ? `サポレジ割れ。ドル円が${level.label}、${levelText}をしたぬけ割り込みました。現在${currText}です。`
+          : `サポレジしたぬけ。ドル円が${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
 
         events.push({
           id: `sr-${breakKey}-${nowMs}`,

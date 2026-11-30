@@ -675,22 +675,29 @@ const IndexMiniChartSvg = ({
     };
   }, [rawPoints, currentValue, prevClose, hasOfficialRange, dayHigh, dayLow]);
 
-  const span = Math.max(high - low, Math.abs(currentValue) * 0.002 || 1);
-  const pad = span * 0.1;
-  const maxY = high + pad;
-  const minY = low - pad;
+  // 前日終値(prevClose)が当日レンジ外（ギャップ・横ばい等）でも塗りつぶしがSVG外へはみ出さないよう描画範囲に含める
+  const chartHigh = Number.isFinite(prevClose) && prevClose > 0 ? Math.max(high, prevClose) : high;
+  const chartLow = Number.isFinite(prevClose) && prevClose > 0 ? Math.min(low, prevClose) : low;
+  const span = Math.max(chartHigh - chartLow, Math.abs(currentValue) * 0.002 || 1);
+  const pad = span * 0.12;
+  const maxY = chartHigh + pad;
+  const minY = chartLow - pad;
   const rangeY = maxY - minY || 1;
 
   const w = 160;
   const h = 62;
-  const toX = (i: number) => (i / Math.max(1, scaledPoints.length - 1)) * w;
-  const toY = (v: number) => h - ((v - minY) / rangeY) * h;
+  const plotRight = w - 2.5;
+  const toX = (i: number) => (i / Math.max(1, scaledPoints.length - 1)) * plotRight;
+  const toY = (v: number) => {
+    const raw = h - ((v - minY) / rangeY) * h;
+    return Math.min(h - 2, Math.max(2, raw));
+  };
 
   const baselineY = toY(prevClose);
   const linePath = scaledPoints
     .map((v, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`)
     .join(" ");
-  const areaPath = `${linePath} L${w},${baselineY.toFixed(1)} L0,${baselineY.toFixed(1)} Z`;
+  const areaPath = `${linePath} L${plotRight.toFixed(1)},${baselineY.toFixed(1)} L0,${baselineY.toFixed(1)} Z`;
   const lastY = toY(currentValue);
 
   const areaFill = isUp
@@ -702,11 +709,11 @@ const IndexMiniChartSvg = ({
 
   return (
     <div className="flex items-stretch gap-1 px-1.5 py-0.5">
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
         <svg
           viewBox={`0 0 ${w} ${h}`}
           preserveAspectRatio="none"
-          className="h-[58px] w-full overflow-visible sm:h-[64px]"
+          className="h-[58px] w-full overflow-hidden sm:h-[64px]"
           aria-hidden="true"
         >
           {/* グリッド補助線 */}
@@ -721,7 +728,7 @@ const IndexMiniChartSvg = ({
           <line
             x1={0}
             y1={baselineY}
-            x2={w}
+            x2={plotRight}
             y2={baselineY}
             stroke={baseLineColor}
             strokeWidth="1"
@@ -732,7 +739,7 @@ const IndexMiniChartSvg = ({
           <path d={linePath} fill="none" stroke="#1e3a8a" strokeWidth="1.35" strokeLinejoin="round" />
 
           {/* 現在値マーカー */}
-          <circle cx={w} cy={lastY} r="2.2" fill={baseLineColor} />
+          <circle cx={plotRight} cy={lastY} r="2.2" fill={baseLineColor} />
         </svg>
       </div>
       {/* 右軸の高値・現在値・安値ラベル */}

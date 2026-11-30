@@ -151,14 +151,19 @@ const PeriodSparklineSvg = ({
   const isUp = lastVal > baseline;
   const isDown = lastVal < baseline;
 
-  const pad = (high - low) * 0.1 || Math.abs(lastVal) * 0.005 || 1;
-  const minY = low - pad;
-  const maxY = high + pad;
+  const chartHigh = Number.isFinite(baseline) && baseline > 0 ? Math.max(high, baseline) : high;
+  const chartLow = Number.isFinite(baseline) && baseline > 0 ? Math.min(low, baseline) : low;
+  const pad = (chartHigh - chartLow) * 0.1 || Math.abs(lastVal) * 0.005 || 1;
+  const minY = chartLow - pad;
+  const maxY = chartHigh + pad;
   const rangeY = maxY - minY || 1;
 
   const w = 320;
   const h = 92;
-  const toY = (val: number) => h - ((val - minY) / rangeY) * (h - 8) - 4;
+  const toY = (val: number) => {
+    const raw = h - ((val - minY) / rangeY) * (h - 8) - 4;
+    return Math.min(h - 4, Math.max(4, raw));
+  };
   const baselineY = toY(baseline);
 
   const coords = safePoints.map((val, idx) => ({

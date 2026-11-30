@@ -286,9 +286,9 @@ describe("rateVoiceAlert", () => {
       baseMs + 20_000
     );
     expect(breakHits).toHaveLength(1);
-    expect(breakHits[0].speechText).toContain("上抜け突破しました");
+    expect(breakHits[0].speechText).toContain("うわぬけ突破しました");
 
-    // 3. 初回監視時に既にサポートを割り込んでいる場合（prevPriceなし）は「下抜け」と読み上げる
+    // 3. 初回監視時に既にサポートを割り込んでいる場合（prevPriceなし）は「したぬけ」と読み上げる
     const exceededSupportHits = detectSupportResistanceHits(
       [{ name: "USD/JPY", value: 157.85, change: -0.9, changePercent: -0.55 }],
       {},
@@ -298,7 +298,7 @@ describe("rateVoiceAlert", () => {
       baseMs
     );
     expect(exceededSupportHits).toHaveLength(1);
-    expect(exceededSupportHits[0].speechText).toContain("サポレジ下抜け");
+    expect(exceededSupportHits[0].speechText).toContain("サポレジしたぬけ");
     expect(exceededSupportHits[0].speechText).toContain("割り込んで推移しています");
   });
 });

@@ -8,12 +8,24 @@ interface MarketTickerProps {
   indices: MarketIndex[];
 }
 
-const fallbackHeadlines = [
-  "日経平均、主要企業の決算動向と為替水準をにらみながら推移",
-  "半導体関連に買い、AI投資とデータセンター需要が支え",
-  "金融株は金利見通しを材料に売買交錯",
-  "為替市場は米金利と日銀政策への思惑で上下",
+interface TickerHeadline {
+  title: string;
+  url?: string;
+  kind: "news" | "flow";
+}
+
+const MONEY_FLOW_TICKER_QUERY =
+  "日経平均 OR 米国株 OR NASDAQ OR FRB OR 日銀 OR 米国債 OR ドル円 OR 金価格 OR 原油 OR ビットコイン when:3d";
+
+const fallbackHeadlines: TickerHeadline[] = [
+  { title: "日経平均、主要企業の決算動向と為替水準をにらみながら推移", kind: "news" },
+  { title: "米金利と日銀政策への思惑でドル円・日米株の資金フローが交錯", kind: "flow" },
+  { title: "半導体関連に買い、AI投資とデータセンター需要が支え", kind: "news" },
+  { title: "金・原油・暗号資産へ分散資金、リスク選好とヘッジ需要が並存", kind: "flow" },
 ];
+
+const TICKER_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedTickerHeadlines: { fetchedAt: number; items: TickerHeadline[] } | null = null;
 
 const decodeHtml = (value: string) => {
   const textarea = document.createElement("textarea");
@@ -21,13 +33,37 @@ const decodeHtml = (value: string) => {
   return textarea.value;
 };
 
-const extractRssTitles = (text: string) => {
+const extractRssItems = (text: string, kind: "news" | "flow", limit: number): TickerHeadline[] => {
   const doc = new DOMParser().parseFromString(text, "application/xml");
-  const titles = Array.from(doc.querySelectorAll("item > title"))
-    .map((item) => decodeHtml(item.textContent?.trim() ?? ""))
-    .filter(Boolean);
+  return Array.from(doc.querySelectorAll("item"))
+    .map((item) => {
+      const title = decodeHtml(item.querySelector("title")?.textContent?.trim() ?? "");
+      const url = item.querySelector("link")?.textContent?.trim() || undefined;
+      return { title, url, kind };
+    })
+    .filter((item) => Boolean(item.title))
+    .slice(0, limit);
+};
 
-  return titles.length ? titles.slice(0, 10) : fallbackHeadlines;
+const mergeTickerHeadlines = (
+  newsItems: TickerHeadline[],
+  flowItems: TickerHeadline[]
+): TickerHeadline[] => {
+  const merged: TickerHeadline[] = [];
+  const seen = new Set<string>();
+  const maxLen = Math.max(newsItems.length, flowItems.length);
+
+  for (let i = 0; i < maxLen; i += 1) {
+    for (const candidate of [flowItems[i], newsItems[i]]) {
+      if (!candidate) continue;
+      const key = candidate.title.slice(0, 28);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(candidate);
+    }
+  }
+
+  return merged.length ? merged.slice(0, 14) : fallbackHeadlines;
 };
 
 const logoLabelForIndex = (name: string) => {
@@ -45,23 +81,58 @@ const logoLabelForIndex = (name: string) => {
 
 const MarketTicker = ({ indices }: MarketTickerProps) => {
   const { indices: displayIndices } = useLiveMarketData(indices);
-  const [headlines, setHeadlines] = useState(fallbackHeadlines);
+  const [headlines, setHeadlines] = useState<TickerHeadline[]>(() =>
+    cachedTickerHeadlines ? cachedTickerHeadlines.items : fallbackHeadlines
+  );
 
   useEffect(() => {
+    if (
+      cachedTickerHeadlines &&
+      Date.now() - cachedTickerHeadlines.fetchedAt < TICKER_CACHE_TTL_MS
+    ) {
+      setHeadlines(cachedTickerHeadlines.items);
+      return;
+    }
+
     const controller = new AbortController();
 
     const loadHeadlines = async () => {
-      try {
-        const response = await fetch("/api/news-feeds?source=yahoo", { signal: controller.signal });
-        if (!response.ok) throw new Error("news ticker unavailable");
-        const text = await response.text();
-        setHeadlines(extractRssTitles(text));
-      } catch {
-        if (!controller.signal.aborted) setHeadlines(fallbackHeadlines);
-      }
+      const flowParams = new URLSearchParams({
+        source: "google",
+        q: MONEY_FLOW_TICKER_QUERY,
+        hl: "ja",
+        gl: "JP",
+        ceid: "JP:ja",
+      });
+
+      const [yahooRes, flowRes] = await Promise.allSettled([
+        fetch("/api/news-feeds?source=yahoo", { signal: controller.signal }).then((res) =>
+          res.ok ? res.text() : ""
+        ),
+        fetch(`/api/news-feeds?${flowParams.toString()}`, { signal: controller.signal }).then(
+          (res) => (res.ok ? res.text() : "")
+        ),
+      ]);
+
+      if (controller.signal.aborted) return;
+
+      const newsItems =
+        yahooRes.status === "fulfilled" && yahooRes.value
+          ? extractRssItems(yahooRes.value, "news", 8)
+          : [];
+      const flowItems =
+        flowRes.status === "fulfilled" && flowRes.value
+          ? extractRssItems(flowRes.value, "flow", 8)
+          : [];
+
+      const merged = mergeTickerHeadlines(newsItems, flowItems);
+      cachedTickerHeadlines = { fetchedAt: Date.now(), items: merged };
+      setHeadlines(merged);
     };
 
-    loadHeadlines();
+    loadHeadlines().catch(() => {
+      if (!controller.signal.aborted) setHeadlines(fallbackHeadlines);
+    });
 
     return () => controller.abort();
   }, []);
@@ -135,17 +206,41 @@ const MarketTicker = ({ indices }: MarketTickerProps) => {
         })}
       </div>
       <div className="border-t border-border/60 bg-muted/30">
-        <div className="flex animate-ticker-scroll gap-8 whitespace-nowrap px-4 py-1.5">
+        <div className="flex animate-ticker-scroll hover:[animation-play-state:paused] gap-8 whitespace-nowrap px-4 py-1.5">
           <div className="flex items-center gap-1 text-xxs font-bold text-primary">
             <Newspaper className="h-3 w-3" />
-            NEWS
+            NEWS・資金フロー
           </div>
-          {[...headlines, ...headlines].map((headline, i) => (
-            <div key={`${headline}-${i}`} className="flex items-center gap-2 text-xxs text-foreground">
-              <span className="h-1 w-1 rounded-full bg-primary/70" />
-              <span>{headline}</span>
-            </div>
-          ))}
+          {[...headlines, ...headlines].map((headline, i) => {
+            const content = (
+              <>
+                {headline.kind === "flow" ? (
+                  <span className="rounded border border-sky-200 bg-sky-50 px-1 py-0 text-[10px] font-bold leading-tight text-sky-700 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-300">
+                    資金フロー
+                  </span>
+                ) : (
+                  <span className="h-1 w-1 rounded-full bg-primary/70" />
+                )}
+                <span>{headline.title}</span>
+              </>
+            );
+
+            return headline.url ? (
+              <a
+                key={`${headline.title}-${i}`}
+                href={headline.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-xxs text-foreground transition-colors hover:text-primary hover:underline"
+              >
+                {content}
+              </a>
+            ) : (
+              <div key={`${headline.title}-${i}`} className="flex items-center gap-1.5 text-xxs text-foreground">
+                {content}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
