@@ -1,9 +1,12 @@
 import { AlertTriangle, BarChart3, CheckCircle2, ChevronDown, ExternalLink, Info, Target } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { type FundamentalPick, type StockData } from "@/data/stockData";
 import RealStockChart from "@/components/RealStockChart";
+import WatchlistStarButton from "@/components/WatchlistStarButton";
 import { useLiveNewsSearch } from "@/hooks/useLiveNewsSearch";
 import { useLiveStockQuotes } from "@/hooks/useLiveStockQuote";
+import { recordRecentStock } from "@/lib/stockSearch";
 
 interface FundamentalPicksProps {
   picks: FundamentalPick[];
@@ -11,6 +14,7 @@ interface FundamentalPicksProps {
   badge?: string;
   note?: string;
   compact?: boolean;
+  embedded?: boolean;
   initialCount?: number;
   defaultOpenChartCount?: number;
 }
@@ -33,9 +37,11 @@ const FundamentalPicks = ({
   badge = "実ファンダメンタル反映",
   note = "会社公表の直近通期実績ベース",
   compact = false,
+  embedded = false,
   initialCount = compact ? 4 : picks.length,
   defaultOpenChartCount = 0,
 }: FundamentalPicksProps) => {
+  const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
   const [openCharts, setOpenCharts] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(picks.slice(0, defaultOpenChartCount).map((pick) => [pick.code, true]))
@@ -83,8 +89,8 @@ const FundamentalPicks = ({
   };
 
   return (
-    <section className="overflow-hidden rounded border border-border bg-card">
-      <div className="flex items-start justify-between gap-2 border-b border-border bg-table-header-bg px-2.5 py-2 sm:px-3">
+    <section className={embedded ? "bg-card" : "overflow-hidden rounded border border-border bg-card"}>
+      <div className="flex items-start justify-between gap-2 border-b border-border bg-table-header-bg/60 px-2.5 py-2 sm:px-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
             <Target className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -118,19 +124,46 @@ const FundamentalPicks = ({
 
           return (
           <article key={pick.code} className={`flex flex-col ${compact ? "rounded border border-border bg-background p-2" : "p-3"}`}>
-            <div className="mb-2 flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-primary px-1.5 py-0.5 font-mono text-xxs font-bold text-primary-foreground">
+            <div className="mb-2 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    recordRecentStock({
+                      code: pick.code,
+                      name: pick.name,
+                      market: pick.market,
+                    });
+                    navigate(`/chart?q=${encodeURIComponent(pick.code)}`);
+                  }}
+                  className="group flex items-center gap-1.5 text-left"
+                >
+                  <span className="shrink-0 rounded bg-primary px-1.5 py-0.5 font-mono text-xxs font-bold text-primary-foreground">
                     {pick.code}
                   </span>
-                  <h3 className="text-sm font-bold text-foreground">{pick.name}</h3>
-                </div>
+                  <h3 className="truncate text-sm font-bold text-foreground group-hover:text-primary group-hover:underline">
+                    {pick.name}
+                  </h3>
+                </button>
                 <p className="mt-0.5 text-xxs text-muted-foreground">{pick.market}</p>
               </div>
-              <div className="text-right">
-                <div className="text-xxs text-muted-foreground">スコア</div>
-                <div className={`${compact ? "text-base" : "text-lg"} font-black tabular-nums text-primary`}>{pick.score}</div>
+              <div className="flex shrink-0 items-start gap-1.5">
+                <WatchlistStarButton
+                  stock={{
+                    code: pick.code,
+                    name: pick.name,
+                    market: pick.market,
+                    price: livePick?.price ?? 0,
+                    change: livePick?.change ?? 0,
+                    changePercent: livePick?.changePercent ?? 0,
+                  }}
+                  sourceLabel={title}
+                  size="xs"
+                />
+                <div className="text-right leading-tight">
+                  <div className="text-[10px] text-muted-foreground">スコア</div>
+                  <div className={`${compact ? "text-base" : "text-lg"} font-black tabular-nums text-primary`}>{pick.score}</div>
+                </div>
               </div>
             </div>
 

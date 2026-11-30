@@ -1,7 +1,10 @@
 import { type StockData } from "@/data/stockData";
 import { useLiveStockQuotes } from "@/hooks/useLiveStockQuote";
+import WatchlistStarButton from "@/components/WatchlistStarButton";
+import { recordRecentStock } from "@/lib/stockSearch";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 interface StockRankingTableProps {
   title: string;
@@ -12,6 +15,7 @@ interface StockRankingTableProps {
 
 const StockRankingTable = ({ title, stocks, type, limit }: StockRankingTableProps) => {
   const [expanded, setExpanded] = useState(false);
+  const navigate = useNavigate();
   const {
     stocks: liveStocks,
     status,
@@ -65,16 +69,28 @@ const StockRankingTable = ({ title, stocks, type, limit }: StockRankingTableProp
               <th className="px-1.5 py-1.5 text-right font-semibold text-muted-foreground sm:px-2">
                 {type === "active" ? "出来高" : "騰落率"}
               </th>
+              <th className="w-8 px-1 py-1.5 text-center font-semibold text-muted-foreground">
+                ★
+              </th>
             </tr>
           </thead>
           <tbody>
             {displayStocks.map((stock, i) => {
               const isUp = stock.change > 0;
               const isDown = stock.change < 0;
+              const openChart = () => {
+                recordRecentStock({
+                  code: stock.code,
+                  name: stock.name,
+                  market: stock.market,
+                });
+                navigate(`/chart?q=${encodeURIComponent(stock.code)}`);
+              };
               return (
                 <tr
                   key={stock.code}
-                  className={`border-b border-border transition-colors hover:bg-muted/50 ${
+                  onClick={openChart}
+                  className={`cursor-pointer border-b border-border transition-colors hover:bg-muted/50 ${
                     i % 2 === 1 ? "bg-table-stripe" : ""
                   }`}
                 >
@@ -82,12 +98,12 @@ const StockRankingTable = ({ title, stocks, type, limit }: StockRankingTableProp
                     {i + 1}
                   </td>
                   <td className="hidden px-2 py-1.5 sm:table-cell">
-                    <span className="font-mono text-xxs font-semibold text-primary cursor-pointer hover:underline">
+                    <span className="font-mono text-xxs font-semibold text-primary hover:underline">
                       {stock.code}
                     </span>
                   </td>
                   <td className="max-w-[140px] px-1.5 py-2 font-medium text-foreground sm:max-w-[120px] sm:px-2 sm:py-1.5">
-                    <div className="truncate">{stock.name}</div>
+                    <div className="truncate hover:text-primary">{stock.name}</div>
                     <div className="font-mono text-[10px] text-primary sm:hidden">{stock.code}</div>
                   </td>
                   <td className="px-1.5 py-2 text-right tabular-nums font-semibold text-foreground sm:px-2 sm:py-1.5">
@@ -131,6 +147,9 @@ const StockRankingTable = ({ title, stocks, type, limit }: StockRankingTableProp
                     {type === "active"
                       ? (stock.volume / 1000).toFixed(0) + "千株"
                       : `${isUp ? "+" : ""}${stock.changePercent.toFixed(2)}%`}
+                  </td>
+                  <td className="px-1 py-1 text-center">
+                    <WatchlistStarButton stock={stock} sourceLabel="ランキング" size="xs" />
                   </td>
                 </tr>
               );

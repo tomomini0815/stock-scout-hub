@@ -2,7 +2,7 @@ import { type MarketIndex } from "@/data/stockData";
 import { useLiveMarketData } from "@/hooks/useLiveMarketData";
 import { isIndexMarketAfterHours } from "@/lib/marketHours";
 import { Newspaper, TrendingDown, TrendingUp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 interface MarketTickerProps {
   indices: MarketIndex[];
@@ -31,6 +31,7 @@ const fallbackHeadlines: TickerHeadline[] = [
 ];
 
 const TICKER_CACHE_TTL_MS = 5 * 60 * 1000;
+const TICKER_SPEED_PX_PER_SEC = 65;
 let cachedTickerHeadlines: { fetchedAt: number; items: TickerHeadline[] } | null = null;
 
 const decodeHtml = (value: string) => {
@@ -95,6 +96,10 @@ const MarketTicker = ({ indices }: MarketTickerProps) => {
   const [headlines, setHeadlines] = useState<TickerHeadline[]>(() =>
     cachedTickerHeadlines ? cachedTickerHeadlines.items : fallbackHeadlines
   );
+  const indexTrackRef = useRef<HTMLDivElement>(null);
+  const newsTrackRef = useRef<HTMLDivElement>(null);
+  const [indexDurationSec, setIndexDurationSec] = useState(45);
+  const [newsDurationSec, setNewsDurationSec] = useState(60);
 
   useEffect(() => {
     if (
@@ -164,9 +169,39 @@ const MarketTicker = ({ indices }: MarketTickerProps) => {
     return () => controller.abort();
   }, []);
 
+  // 上段（指数）と下段（ニュース）の実幅を計測し、同じ移動速度（px/秒）に完全統一する
+  useLayoutEffect(() => {
+    const updateDurations = () => {
+      if (indexTrackRef.current) {
+        const halfWidth = indexTrackRef.current.scrollWidth / 2;
+        if (halfWidth > 0) {
+          setIndexDurationSec(Math.max(15, Number((halfWidth / TICKER_SPEED_PX_PER_SEC).toFixed(2))));
+        }
+      }
+      if (newsTrackRef.current) {
+        const halfWidth = newsTrackRef.current.scrollWidth / 2;
+        if (halfWidth > 0) {
+          setNewsDurationSec(Math.max(15, Number((halfWidth / TICKER_SPEED_PX_PER_SEC).toFixed(2))));
+        }
+      }
+    };
+
+    updateDurations();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateDurations);
+    if (indexTrackRef.current) observer.observe(indexTrackRef.current);
+    if (newsTrackRef.current) observer.observe(newsTrackRef.current);
+    return () => observer.disconnect();
+  }, [displayIndices, headlines]);
+
   return (
     <div className="overflow-hidden border-b border-border bg-card">
-      <div className="flex animate-ticker-scroll items-center gap-4 whitespace-nowrap bg-background px-4 py-1.5">
+      <div
+        ref={indexTrackRef}
+        className="flex w-max animate-ticker-scroll hover:[animation-play-state:paused] items-center gap-4 whitespace-nowrap bg-background px-4 py-1.5"
+        style={{ animationDuration: `${indexDurationSec}s` }}
+      >
         <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground">
           <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden rounded bg-primary/10 text-primary">
             <TrendingUp className="h-3 w-3" />
@@ -234,8 +269,9 @@ const MarketTicker = ({ indices }: MarketTickerProps) => {
       </div>
       <div className="border-t border-border/60 bg-muted/30">
         <div
+          ref={newsTrackRef}
           className="flex w-max animate-ticker-scroll hover:[animation-play-state:paused] gap-7 whitespace-nowrap px-4 py-1.5"
-          style={{ animationDuration: `${Math.max(45, headlines.length * 4.2)}s` }}
+          style={{ animationDuration: `${newsDurationSec}s` }}
         >
           <div className="flex items-center gap-1 text-xxs font-bold text-primary">
             <Newspaper className="h-3 w-3" />

@@ -10,12 +10,12 @@ import {
   Menu,
   Newspaper,
   RefreshCw,
-  Search,
   ShieldAlert,
   SlidersHorizontal,
 } from "lucide-react";
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import HeaderStockSearch from "@/components/HeaderStockSearch";
 import {
   Sheet,
   SheetContent,
@@ -99,12 +99,10 @@ const navItems: NavItem[] = [
 ];
 
 const SiteHeader = ({ activeTab = "トップ" }: SiteHeaderProps) => {
-  const [searchQuery, setSearchQuery] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const navListRef = useRef<HTMLUListElement>(null);
   const activeNavItemRef = useRef<HTMLLIElement>(null);
-  const navigate = useNavigate();
 
   // ページ遷移してもモバイルヘッダーの横スクロール位置を維持し、選択中タブを常に見える位置に保つ
   useLayoutEffect(() => {
@@ -148,22 +146,6 @@ const SiteHeader = ({ activeTab = "トップ" }: SiteHeaderProps) => {
     weekday: "short",
   }).format(new Date());
 
-  const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const query = searchQuery.trim();
-    if (!query) return;
-    const { findSearchableStock } = await import("@/lib/stockSearch");
-    const matchedStock = findSearchableStock(query);
-    const code = matchedStock?.code ?? query.toUpperCase();
-    navigate(`/chart?q=${encodeURIComponent(code)}`);
-    setIsMobileMenuOpen(false);
-
-    // すでに /chart にいる場合や自動スクロールを即時連動させるためのイベント通知
-    window.dispatchEvent(
-      new CustomEvent("stock-search-navigate", { detail: { code } })
-    );
-  };
-
   const handleManualRefresh = () => {
     window.location.reload();
   };
@@ -184,22 +166,7 @@ const SiteHeader = ({ activeTab = "トップ" }: SiteHeaderProps) => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <form onSubmit={handleSearch} className="flex items-center gap-1">
-              <input
-                type="text"
-                placeholder="銘柄検索"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 w-32 rounded bg-nav-bg px-2.5 text-base text-nav-foreground placeholder:text-xs placeholder:text-nav-foreground/75 focus:outline-none focus:ring-1 focus:ring-header-accent sm:h-8 sm:w-56 sm:text-xs"
-              />
-              <button
-                type="submit"
-                aria-label="銘柄検索"
-                className="inline-flex h-9 w-9 items-center justify-center rounded bg-nav-bg text-nav-foreground/90 transition-colors hover:bg-nav-hover hover:text-header-accent focus:outline-none focus:ring-1 focus:ring-header-accent sm:h-8 sm:w-8"
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </form>
+            <HeaderStockSearch onNavigate={() => setIsMobileMenuOpen(false)} />
 
             <span className="hidden text-xs opacity-90 md:inline">
               {todayLabel}

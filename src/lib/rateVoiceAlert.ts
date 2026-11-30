@@ -900,8 +900,8 @@ export const detectSupportResistanceHits = (
           const levelText = formatSpokenPrice(index.name, level.price);
           const currText = formatSpokenPrice(index.name, currentPrice);
           const raw = crossed
-            ? `サポレジ突破。${spokenName}が${periodLabel}${level.label}、${levelText}をうわぬけ突破しました。現在${currText}です。`
-            : `サポレジうわぬけ。${spokenName}が${periodLabel}${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
+            ? `サポレジ突破。${spokenName}が${periodLabel}${level.label}、${levelText}を上抜け突破しました。現在${currText}です。`
+            : `サポレジ上抜け。${spokenName}が${periodLabel}${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
 
           events.push({
             id: `sr-${breakKey}-${nowMs}`,
@@ -948,8 +948,8 @@ export const detectSupportResistanceHits = (
           const levelText = formatSpokenPrice(index.name, level.price);
           const currText = formatSpokenPrice(index.name, currentPrice);
           const raw = crossed
-            ? `サポレジ割れ。${spokenName}が${periodLabel}${level.label}、${levelText}をしたぬけ割り込みました。現在${currText}です。`
-            : `サポレジしたぬけ。${spokenName}が${periodLabel}${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
+            ? `サポレジ割れ。${spokenName}が${periodLabel}${level.label}、${levelText}を下抜け割り込みました。現在${currText}です。`
+            : `サポレジ下抜け。${spokenName}が${periodLabel}${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
 
           events.push({
             id: `sr-${breakKey}-${nowMs}`,
@@ -1036,8 +1036,8 @@ export const detectUsdJpySupportResistanceHits = (
         const levelText = formatSpokenPrice("USD/JPY", level.price);
         const currText = formatSpokenPrice("USD/JPY", currentPrice);
         const raw = crossed
-          ? `サポレジ突破。ドル円が${level.label}、${levelText}をうわぬけ突破しました。現在${currText}です。`
-          : `サポレジうわぬけ。ドル円が${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
+          ? `サポレジ突破。ドル円が${level.label}、${levelText}を上抜け突破しました。現在${currText}です。`
+          : `サポレジ上抜け。ドル円が${level.label}、${levelText}を超えて推移しています。現在${currText}です。`;
 
         events.push({
           id: `sr-${breakKey}-${nowMs}`,
@@ -1083,8 +1083,8 @@ export const detectUsdJpySupportResistanceHits = (
         const levelText = formatSpokenPrice("USD/JPY", level.price);
         const currText = formatSpokenPrice("USD/JPY", currentPrice);
         const raw = crossed
-          ? `サポレジ割れ。ドル円が${level.label}、${levelText}をしたぬけ割り込みました。現在${currText}です。`
-          : `サポレジしたぬけ。ドル円が${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
+          ? `サポレジ割れ。ドル円が${level.label}、${levelText}を下抜け割り込みました。現在${currText}です。`
+          : `サポレジ下抜け。ドル円が${level.label}、${levelText}を割り込んで推移しています。現在${currText}です。`;
 
         events.push({
           id: `sr-${breakKey}-${nowMs}`,
@@ -1541,6 +1541,13 @@ const trySpeakWithVoicevox = async (
   }
 };
 
+/**
+ * 画面表示は自然な漢字のまま保ちつつ、日本語TTS/VOICEVOXで誤読されやすい語句を
+ * 音声合成直前にのみ読み仮名へ正規化する。
+ */
+export const normalizeTextForJapaneseSpeech = (text: string): string =>
+  text.replace(/上抜け/g, "うわぬけ").replace(/下抜け/g, "したぬけ");
+
 export const speakJapaneseAlert = (
   text: string,
   options: {
@@ -1576,13 +1583,15 @@ export const speakJapaneseAlert = (
       delayMs = playAlertChime(chime, volume, chimePreset);
     }
 
+    const spokenText = normalizeTextForJapaneseSpeech(text);
+
     const doSpeakBrowser = () => {
       if (!isSpeechSynthesisSupported()) return;
       const synth = window.speechSynthesis;
       if (synth.speaking || synth.pending) {
         synth.cancel();
       }
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = "ja-JP";
       // ずんだもん風モード時は高め・元気なアニメ風テンポに自動補正（上限2.0まで対応）
       utterance.rate = voiceCharacter === "zunda" ? Math.min(1.6, Math.max(rate, 1.2)) : rate;
@@ -1603,7 +1612,7 @@ export const speakJapaneseAlert = (
 
     const runSpeak = () => {
       if (useVoicevox) {
-        void trySpeakWithVoicevox(text, rate, volume, voicevoxSpeakerId).then((ok) => {
+        void trySpeakWithVoicevox(spokenText, rate, volume, voicevoxSpeakerId).then((ok) => {
           if (!ok) doSpeakBrowser();
         });
       } else {
