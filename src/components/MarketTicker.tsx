@@ -11,16 +11,22 @@ interface MarketTickerProps {
 interface TickerHeadline {
   title: string;
   url?: string;
-  kind: "news" | "flow";
+  kind: "news" | "flow" | "catalyst";
 }
 
+const CATALYST_TICKER_QUERY =
+  "(トランプ OR 関税 OR 輸出規制 OR 半導体規制 OR エヌビディア OR NVIDIA OR 制裁 OR 地政学 OR FOMC OR 日銀 OR 急騰 OR 急落 OR 大幅高 OR 大幅安 OR 反発 OR 続落) (株 OR 市場 OR 半導体 OR 為替 OR 金利) when:2d";
+
 const MONEY_FLOW_TICKER_QUERY =
-  "日経平均 OR 米国株 OR NASDAQ OR FRB OR 日銀 OR 米国債 OR ドル円 OR 金価格 OR 原油 OR ビットコイン when:3d";
+  "日経平均 OR TOPIX OR 米国株 OR NASDAQ OR FRB OR 日銀 OR 米国債 OR 米金利 OR ドル円 OR 半導体 OR AI OR 防衛 when:2d";
+
+const COMMODITY_CRYPTO_TICKER_QUERY =
+  "ビットコイン OR BTC OR 暗号資産 OR 金価格 OR 金先物 OR NY金 OR 原油 OR WTI OR シルバー when:2d";
 
 const fallbackHeadlines: TickerHeadline[] = [
   { title: "日経平均、主要企業の決算動向と為替水準をにらみながら推移", kind: "news" },
   { title: "米金利と日銀政策への思惑でドル円・日米株の資金フローが交錯", kind: "flow" },
-  { title: "半導体関連に買い、AI投資とデータセンター需要が支え", kind: "news" },
+  { title: "半導体・AI関連に買い、米国ハイテク株高とデータセンター需要が支え", kind: "catalyst" },
   { title: "金・原油・暗号資産へ分散資金、リスク選好とヘッジ需要が並存", kind: "flow" },
 ];
 
@@ -33,7 +39,11 @@ const decodeHtml = (value: string) => {
   return textarea.value;
 };
 
-const extractRssItems = (text: string, kind: "news" | "flow", limit: number): TickerHeadline[] => {
+const extractRssItems = (
+  text: string,
+  kind: TickerHeadline["kind"],
+  limit: number
+): TickerHeadline[] => {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   return Array.from(doc.querySelectorAll("item"))
     .map((item) => {
@@ -46,24 +56,25 @@ const extractRssItems = (text: string, kind: "news" | "flow", limit: number): Ti
 };
 
 const mergeTickerHeadlines = (
-  newsItems: TickerHeadline[],
-  flowItems: TickerHeadline[]
+  catalystItems: TickerHeadline[],
+  flowItems: TickerHeadline[],
+  newsItems: TickerHeadline[]
 ): TickerHeadline[] => {
   const merged: TickerHeadline[] = [];
   const seen = new Set<string>();
-  const maxLen = Math.max(newsItems.length, flowItems.length);
+  const maxLen = Math.max(catalystItems.length, flowItems.length, newsItems.length);
 
   for (let i = 0; i < maxLen; i += 1) {
-    for (const candidate of [flowItems[i], newsItems[i]]) {
+    for (const candidate of [catalystItems[i], flowItems[i], newsItems[i]]) {
       if (!candidate) continue;
-      const key = candidate.title.slice(0, 28);
+      const key = candidate.title.replace(/\s+/g, "").slice(0, 26);
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(candidate);
     }
   }
 
-  return merged.length ? merged.slice(0, 14) : fallbackHeadlines;
+  return merged.length ? merged.slice(0, 80) : fallbackHeadlines;
 };
 
 const logoLabelForIndex = (name: string) => {
@@ -97,35 +108,51 @@ const MarketTicker = ({ indices }: MarketTickerProps) => {
     const controller = new AbortController();
 
     const loadHeadlines = async () => {
-      const flowParams = new URLSearchParams({
-        source: "google",
-        q: MONEY_FLOW_TICKER_QUERY,
-        hl: "ja",
-        gl: "JP",
-        ceid: "JP:ja",
-      });
+      const buildGoogleUrl = (q: string) => {
+        const params = new URLSearchParams({
+          source: "google",
+          q,
+          hl: "ja",
+          gl: "JP",
+          ceid: "JP:ja",
+        });
+        return `/api/news-feeds?${params.toString()}`;
+      };
 
-      const [yahooRes, flowRes] = await Promise.allSettled([
-        fetch("/api/news-feeds?source=yahoo", { signal: controller.signal }).then((res) =>
-          res.ok ? res.text() : ""
-        ),
-        fetch(`/api/news-feeds?${flowParams.toString()}`, { signal: controller.signal }).then(
-          (res) => (res.ok ? res.text() : "")
-        ),
+      const fetchText = (url: string) =>
+        fetch(url, { signal: controller.signal }).then((res) => (res.ok ? res.text() : ""));
+
+      const [catalystRes, flowRes, commodityRes, yahooRes] = await Promise.allSettled([
+        fetchText(buildGoogleUrl(CATALYST_TICKER_QUERY)),
+        fetchText(buildGoogleUrl(MONEY_FLOW_TICKER_QUERY)),
+        fetchText(buildGoogleUrl(COMMODITY_CRYPTO_TICKER_QUERY)),
+        fetchText("/api/news-feeds?source=yahoo"),
       ]);
 
       if (controller.signal.aborted) return;
 
+      const catalystItems =
+        catalystRes.status === "fulfilled" && catalystRes.value
+          ? extractRssItems(catalystRes.value, "catalyst", 25)
+          : [];
+      const flowMainItems =
+        flowRes.status === "fulfilled" && flowRes.value
+          ? extractRssItems(flowRes.value, "flow", 20)
+          : [];
+      const flowCommodityItems =
+        commodityRes.status === "fulfilled" && commodityRes.value
+          ? extractRssItems(commodityRes.value, "flow", 15)
+          : [];
       const newsItems =
         yahooRes.status === "fulfilled" && yahooRes.value
-          ? extractRssItems(yahooRes.value, "news", 8)
-          : [];
-      const flowItems =
-        flowRes.status === "fulfilled" && flowRes.value
-          ? extractRssItems(flowRes.value, "flow", 8)
+          ? extractRssItems(yahooRes.value, "news", 20)
           : [];
 
-      const merged = mergeTickerHeadlines(newsItems, flowItems);
+      const merged = mergeTickerHeadlines(
+        catalystItems,
+        [...flowMainItems, ...flowCommodityItems],
+        newsItems
+      );
       cachedTickerHeadlines = { fetchedAt: Date.now(), items: merged };
       setHeadlines(merged);
     };
@@ -206,15 +233,22 @@ const MarketTicker = ({ indices }: MarketTickerProps) => {
         })}
       </div>
       <div className="border-t border-border/60 bg-muted/30">
-        <div className="flex animate-ticker-scroll hover:[animation-play-state:paused] gap-8 whitespace-nowrap px-4 py-1.5">
+        <div
+          className="flex w-max animate-ticker-scroll hover:[animation-play-state:paused] gap-7 whitespace-nowrap px-4 py-1.5"
+          style={{ animationDuration: `${Math.max(45, headlines.length * 4.2)}s` }}
+        >
           <div className="flex items-center gap-1 text-xxs font-bold text-primary">
             <Newspaper className="h-3 w-3" />
-            NEWS・資金フロー
+            <span>騰落材料・資金フロー ({headlines.length}件)</span>
           </div>
           {[...headlines, ...headlines].map((headline, i) => {
             const content = (
               <>
-                {headline.kind === "flow" ? (
+                {headline.kind === "catalyst" ? (
+                  <span className="rounded border border-red-200 bg-red-50 px-1 py-0 text-[10px] font-bold leading-tight text-red-700 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-300">
+                    騰落材料
+                  </span>
+                ) : headline.kind === "flow" ? (
                   <span className="rounded border border-sky-200 bg-sky-50 px-1 py-0 text-[10px] font-bold leading-tight text-sky-700 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-300">
                     資金フロー
                   </span>
